@@ -1,15 +1,15 @@
 # Monta o site desta loja com o código central (nossoprojeto3d/catalogo) + os dados
 # deste repositório (pasta public/) e publica no GitHub Pages em
 # https://nossoprojeto3d.com.br/<nome-do-repositório>/.
-# Roda a cada gravação do painel, todo dia de madrugada (para receber as melhorias do
-# código) e quando o código central pede (repository_dispatch "codigo-atualizado").
+# Roda a cada gravação do painel e, de hora em hora, confere se o código central mudou
+# (se não mudou, para logo no começo, sem montar nada).
 name: Publicar a loja
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '23 * * * *'
   repository_dispatch:
     types: [codigo-atualizado]
   workflow_dispatch:
@@ -19,9 +19,10 @@ permissions:
   pages: write
   id-token: write
 
+# Uma publicação por vez; a conferência de hora em hora nunca cancela uma gravação do painel.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publicar:
@@ -32,22 +33,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: dados
-      - uses: actions/checkout@v4
-        with:
           repository: nossoprojeto3d/catalogo
           path: codigo
+      - name: Ver se o código central mudou
+        id: conferir
+        if: github.event_name == 'schedule'
+        run: |
+          novo=$(git -C codigo rev-parse HEAD)
+          no_ar=$(curl -fsS "https://nossoprojeto3d.com.br/${{ github.event.repository.name }}/versao-codigo.txt" || true)
+          echo "código: $novo / no ar: $no_ar"
+          if [ "$novo" = "$no_ar" ]; then echo "pular=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.conferir.outputs.pular != 'true'
+        with:
+          path: dados
       - uses: actions/setup-node@v4
+        if: steps.conferir.outputs.pular != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: codigo/package-lock.json
       - name: Trocar os dados da Nosso Projeto pelos desta loja
+        if: steps.conferir.outputs.pular != 'true'
         run: |
           cd codigo/public
-          rm -rf catalogo.json imagens banners marca logo.svg logo.png og-image.jpg favicon.png apple-touch-icon.png
+          rm -rf catalogo.json imagens banners marca logo.svg logo.png og-image.jpg favicon.png apple-touch-icon.png medicao.js
           cp -R ../../dados/public/. .
       - name: Montar
+        if: steps.conferir.outputs.pular != 'true'
         working-directory: codigo
         env:
           BASE: /${{ github.event.repository.name }}/
@@ -55,8 +68,11 @@ jobs:
         run: |
           npm ci
           npm run build
+          git rev-parse HEAD > dist/versao-codigo.txt
       - uses: actions/upload-pages-artifact@v3
+        if: steps.conferir.outputs.pular != 'true'
         with:
           path: codigo/dist
       - id: deploy
+        if: steps.conferir.outputs.pular != 'true'
         uses: actions/deploy-pages@v4
