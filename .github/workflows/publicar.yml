@@ -2,7 +2,8 @@
 # deste repositório (pasta public/) e publica no GitHub Pages em
 # https://nossoprojeto3d.com.br/<nome-do-repositório>/.
 # Roda a cada gravação do painel e, de hora em hora, confere se o código central mudou
-# (se não mudou, para logo no começo, sem montar nada).
+# (se não mudou, para logo no começo, sem montar nada). Com `dominio` no catalogo.json, o site
+# é montado na raiz do domínio próprio (o GitHub leva o endereço antigo para lá).
 name: Publicar a loja
 
 on:
@@ -35,18 +36,28 @@ jobs:
         with:
           repository: nossoprojeto3d/catalogo
           path: codigo
+      - uses: actions/checkout@v4
+        with:
+          path: dados
+      - name: Onde o site fica
+        id: endereco
+        run: |
+          dominio=$(jq -r '.dominio // empty' dados/public/catalogo.json)
+          if [ -n "$dominio" ]; then
+            echo "base=/" >> "$GITHUB_OUTPUT"
+            echo "site=https://$dominio/" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=/${{ github.event.repository.name }}/" >> "$GITHUB_OUTPUT"
+            echo "site=https://nossoprojeto3d.com.br/${{ github.event.repository.name }}/" >> "$GITHUB_OUTPUT"
+          fi
       - name: Ver se o código central mudou
         id: conferir
         if: github.event_name == 'schedule'
         run: |
           novo=$(git -C codigo rev-parse HEAD)
-          no_ar=$(curl -fsS "https://nossoprojeto3d.com.br/${{ github.event.repository.name }}/versao-codigo.txt" || true)
+          no_ar=$(curl -fsSL "${{ steps.endereco.outputs.site }}versao-codigo.txt" || true)
           echo "código: $novo / no ar: $no_ar"
           if [ "$novo" = "$no_ar" ]; then echo "pular=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
-        if: steps.conferir.outputs.pular != 'true'
-        with:
-          path: dados
       - uses: actions/setup-node@v4
         if: steps.conferir.outputs.pular != 'true'
         with:
@@ -63,7 +74,8 @@ jobs:
         if: steps.conferir.outputs.pular != 'true'
         working-directory: codigo
         env:
-          BASE: /${{ github.event.repository.name }}/
+          BASE: ${{ steps.endereco.outputs.base }}
+          URL_DO_SITE: ${{ steps.endereco.outputs.site }}
           VITE_LOJA: ${{ github.event.repository.name }}
         run: |
           npm ci
