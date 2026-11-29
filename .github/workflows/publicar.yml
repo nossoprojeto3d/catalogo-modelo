@@ -1,0 +1,62 @@
+# Monta o site desta loja com o código central (nossoprojeto3d/catalogo) + os dados
+# deste repositório (pasta public/) e publica no GitHub Pages em
+# https://nossoprojeto3d.com.br/<nome-do-repositório>/.
+# Roda a cada gravação do painel, todo dia de madrugada (para receber as melhorias do
+# código) e quando o código central pede (repository_dispatch "codigo-atualizado").
+name: Publicar a loja
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+  repository_dispatch:
+    types: [codigo-atualizado]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dados
+      - uses: actions/checkout@v4
+        with:
+          repository: nossoprojeto3d/catalogo
+          path: codigo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codigo/package-lock.json
+      - name: Trocar os dados da Nosso Projeto pelos desta loja
+        run: |
+          cd codigo/public
+          rm -rf catalogo.json imagens banners marca logo.svg logo.png og-image.jpg favicon.png apple-touch-icon.png
+          cp -R ../../dados/public/. .
+      - name: Montar
+        working-directory: codigo
+        env:
+          BASE: /${{ github.event.repository.name }}/
+          VITE_LOJA: ${{ github.event.repository.name }}
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: codigo/dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

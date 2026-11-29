@@ -1,0 +1,23 @@
+{
+  "categorias": [
+    { "nome": "Produtos", "produtos": [] }
+  ],
+  "banners": [],
+  "marca": {
+    "nome": "Minha Loja",
+    "corBarra": "#23261c",
+    "corDestaque": "#c6f432",
+    "logo": "logo.svg",
+    "proporcao": 1,
+    "logoCores": "texto",
+    "icone": "apple-touch-icon.png",
+    "favicon": "favicon.png"
+  },
+  "loja": {
+    "whatsapp": "",
+    "instagram": "",
+    "rodape": { "regiao": "", "envio": "Enviamos para todo o Brasil" },
+    "categoriasBrindes": [],
+    "avisos": []
+  }
+}
