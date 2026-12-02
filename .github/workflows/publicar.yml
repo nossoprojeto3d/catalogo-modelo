@@ -4,6 +4,11 @@
 # Roda a cada gravação do painel e, de hora em hora, confere se o código central mudou
 # (se não mudou, para logo no começo, sem montar nada). Com `dominio` no catalogo.json, o site
 # é montado na raiz do domínio próprio (o GitHub leva o endereço antigo para lá).
+#
+# Dois jobs (montar e publicar), como no catálogo central: o pacote do site termina de subir
+# antes da publicação começar, e a publicação tenta de novo sozinha uma vez, porque o GitHub
+# às vezes ainda não acha o pacote "github-pages" logo depois do envio (falhas de 29 e 30/11/2026).
+# No próprio modelo (catalogo-modelo, sem Pages) nada roda; só nas lojas criadas a partir dele.
 name: Publicar a loja
 
 on:
@@ -26,17 +31,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publicar:
+  montar:
+    if: github.repository != 'nossoprojeto3d/catalogo-modelo'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      pular: ${{ steps.conferir.outputs.pular }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: nossoprojeto3d/catalogo
           path: codigo
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: dados
       - name: Onde o site fica
@@ -58,7 +63,7 @@ jobs:
           no_ar=$(curl -fsSL "${{ steps.endereco.outputs.site }}versao-codigo.txt" || true)
           echo "código: $novo / no ar: $no_ar"
           if [ "$novo" = "$no_ar" ]; then echo "pular=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.conferir.outputs.pular != 'true'
         with:
           node-version: 22
@@ -81,10 +86,24 @@ jobs:
           npm ci
           npm run build
           git rev-parse HEAD > dist/versao-codigo.txt
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.conferir.outputs.pular != 'true'
         with:
           path: codigo/dist
+
+  publicar:
+    needs: montar
+    if: needs.montar.outputs.pular != 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
       - id: deploy
-        if: steps.conferir.outputs.pular != 'true'
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
